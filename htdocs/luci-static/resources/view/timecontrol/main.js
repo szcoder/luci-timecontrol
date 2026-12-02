@@ -148,6 +148,61 @@ return view.extend({
 			return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
 		}
 
+		var statusNodes = [];
+		var DAY_NAMES = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
+
+		function parseMinutes(value) {
+			var parts = String(value || '').split(':');
+			if (parts.length < 2)
+				return -1;
+			var h = parseInt(parts[0], 10);
+			var m = parseInt(parts[1], 10);
+			return isNaN(h) || isNaN(m) ? -1 : h * 60 + m;
+		}
+
+		function deviceBlocked(deviceId, mac) {
+			var cfg = devicesByName[deviceId];
+			if (!cfg || String(cfg.enable || '1') === '0')
+				return false;
+
+			var macKey = String(mac || cfg.mac || '').toLowerCase();
+			if (tempByMac[macKey])
+				return false;
+
+			var now = new Date();
+			var day = DAY_NAMES[now.getDay()];
+			var minute = now.getHours() * 60 + now.getMinutes();
+
+			for (var i = 0; i < slots.length; i++) {
+				var slot = slots[i];
+				if (slot.device !== deviceId || String(slot.enable || '1') === '0')
+					continue;
+				if (String(slot.weekdays || '').split(/\s+/).indexOf(day) === -1)
+					continue;
+
+				var start = parseMinutes(slot.start_time);
+				var stop = parseMinutes(slot.stop_time);
+				if (start < 0 || stop < 0)
+					continue;
+
+				if (start <= stop) {
+					if (minute >= start && minute < stop)
+						return true;
+				}
+				else if (minute >= start || minute < stop) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		function statusTitle(blocked, mac) {
+			if (tempByMac[String(mac || '').toLowerCase()])
+				return '可上网（临时放行中）';
+			return blocked ? '不可上网（命中黑名单时段）' : '可上网';
+		}
+
 		function countdownText(endMs) {
 			return '临时放行中 · 剩余 ' + formatDuration((endMs - Date.now()) / 1000) +
 				'（至 ' + formatClock(endMs) + '）';
@@ -158,6 +213,13 @@ return view.extend({
 				var node = countdownNodes[i];
 				var end = parseInt(node.getAttribute('data-end'), 10);
 				node.textContent = countdownText(end);
+			}
+
+			for (var j = 0; j < statusNodes.length; j++) {
+				var entry = statusNodes[j];
+				var blocked = deviceBlocked(entry.deviceId, entry.mac);
+				entry.node.textContent = blocked ? '❌' : '✅';
+				entry.node.title = statusTitle(blocked, entry.mac);
 			}
 		}
 		setInterval(updateCountdowns, 30000);
@@ -525,15 +587,19 @@ return view.extend({
 				}).catch(reportError);
 			});
 
+			var blocked = deviceBlocked(slot.device, device.mac);
+			var statusCell = E('td', {
+				title: statusTitle(blocked, device.mac),
+				style: 'font-size:16px'
+			}, blocked ? '❌' : '✅');
+			statusNodes.push({ node: statusCell, deviceId: slot.device, mac: device.mac });
+
 			tbody.appendChild(E('tr', {}, [
 				E('td', {}, String(device.name || '未知设备')),
 				E('td', {}, String(device.mac || '')),
 				E('td', {}, weekdays),
 				E('td', {}, (slot.start_time || '') + ' - ' + (slot.stop_time || '')),
-				E('td', {
-					title: ruleEnabled ? '启用' : '禁用',
-					style: 'font-size:16px'
-				}, ruleEnabled ? '✅' : '❌'),
+				statusCell,
 				buildTempCell(device.mac),
 				E('td', {}, [ editButton, toggleButton, deleteButton ])
 			]));
@@ -573,7 +639,7 @@ return view.extend({
 					E('th', {}, 'MAC地址'),
 					E('th', {}, '生效日期'),
 					E('th', {}, '禁止时间'),
-					E('th', {}, '状态'),
+					E('th', {}, '上网状态'),
 					E('th', {}, '临时放行(小时)'),
 					E('th', {}, '操作')
 				])),
