@@ -3,14 +3,14 @@
         "description": "Grant access to Time Control",
         "read": {
             "ubus": {
-                "luci.timecontrol": [ "get_devices" ],
+                "luci.timecontrol": [ "get_devices", "get_temp_allow" ],
                 "uci": [ "changes", "get" ]
             },
             "uci": [ "timecontrol" ]
         },
         "write": {
             "ubus": {
-                "luci.timecontrol": [ "reload" ],
+                "luci.timecontrol": [ "reload", "set_temp_allow", "clear_temp_allow" ],
                 "uci": [ "add", "apply", "commit", "confirm", "delete", "order", "rename", "set" ]
             },
             "uci": [ "timecontrol" ]

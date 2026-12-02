@@ -10,6 +10,8 @@ USE_PROCD=0
 CHAIN_NAME="raw_prerouting"
 INCLUDE_DIR="/usr/share/nftables.d/chain-post/$CHAIN_NAME"
 INCLUDE_FILE="$INCLUDE_DIR/90-timecontrol.nft"
+TABLE_POST_DIR="/usr/share/nftables.d/table-post"
+TABLE_POST_FILE="$TABLE_POST_DIR/90-timecontrol.nft"
 
 convert_weekday() {
     case "$1" in
@@ -57,8 +59,20 @@ append_timeslot_rules() {
 }
 
 generate_include_file() {
-    mkdir -p "$INCLUDE_DIR"
+    mkdir -p "$INCLUDE_DIR" "$TABLE_POST_DIR"
     : > "$INCLUDE_FILE"
+
+    # 临时放行集合：元素带 timeout，完全保存在内核中，不写入磁盘
+    cat > "$TABLE_POST_FILE" <<'EOF'
+set timecontrol_temp_allow {
+    type ether_addr
+    flags timeout
+}
+EOF
+
+    # 放行规则必须排在黑名单 drop 规则之前
+    printf '\tether saddr @timecontrol_temp_allow accept comment "timecontrol-temp-allow"\n' \
+        >> "$INCLUDE_FILE"
 
     config_load timecontrol
     config_foreach append_timeslot_rules timeslot
@@ -87,7 +101,7 @@ start_service() {
 }
 
 stop_service() {
-    rm -f "$INCLUDE_FILE"
+    rm -f "$INCLUDE_FILE" "$TABLE_POST_FILE"
     reload_firewall
     echo "timecontrol service stopped"
 }

@@ -26,6 +26,27 @@ var callUciCommit = rpc.declare({
 	reject: true
 });
 
+var callGetTempAllow = rpc.declare({
+	object: 'luci.timecontrol',
+	method: 'get_temp_allow',
+	expect: { temps: [] },
+	reject: true
+});
+
+var callSetTempAllow = rpc.declare({
+	object: 'luci.timecontrol',
+	method: 'set_temp_allow',
+	params: [ 'mac', 'hours' ],
+	reject: true
+});
+
+var callClearTempAllow = rpc.declare({
+	object: 'luci.timecontrol',
+	method: 'clear_temp_allow',
+	params: [ 'mac' ],
+	reject: true
+});
+
 var WEEKDAYS = [
 	[ 'Mon', '周一' ], [ 'Tue', '周二' ], [ 'Wed', '周三' ],
 	[ 'Thu', '周四' ], [ 'Fri', '周五' ], [ 'Sat', '周六' ],
@@ -84,7 +105,8 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('timecontrol'),
-			callGetDevices()
+			callGetDevices(),
+			callGetTempAllow()
 		]);
 	},
 
@@ -97,6 +119,28 @@ return view.extend({
 		uci.sections('timecontrol', 'device').forEach(function(section) {
 			devicesByName[section['.name']] = section;
 		});
+
+		var tempByMac = {};
+		var countdownNodes = [];
+		(Array.isArray(data[2]) ? data[2] : []).forEach(function(item) {
+			tempByMac[String(item.mac || '').toLowerCase()] = item;
+		});
+
+		function formatDuration(seconds) {
+			var sec = Math.max(0, Math.floor(seconds));
+			var hours = Math.floor(sec / 3600);
+			var minutes = Math.floor((sec % 3600) / 60);
+			return hours > 0 ? hours + '小时' + minutes + '分' : minutes + '分';
+		}
+
+		function updateCountdowns() {
+			for (var i = 0; i < countdownNodes.length; i++) {
+				var node = countdownNodes[i];
+				var end = parseInt(node.getAttribute('data-end'), 10);
+				node.textContent = '剩余 ' + formatDuration((end - Date.now()) / 1000);
+			}
+		}
+		setInterval(updateCountdowns, 30000);
 
 		var style = E('style', {}, [
 			'.timecontrol-table { width: 100%; border-collapse: collapse; margin: 20px 0; }',
@@ -255,6 +299,78 @@ return view.extend({
 
 		var tbody = E('tbody');
 
+		function buildTempCell(mac) {
+			var key = String(mac || '').toLowerCase();
+			var current = tempByMac[key];
+			var hoursInput;
+			var button;
+
+			if (!current) {
+				hoursInput = E('input', {
+					type: 'number', min: '0.1', step: '0.5', value: '2',
+					title: '临时放行小时数', style: 'width:70px'
+				});
+				button = E('button', {
+					type: 'button',
+					'class': 'timecontrol-btn timecontrol-edit'
+				}, '临时放行');
+
+				button.addEventListener('click', function() {
+					var hours = parseFloat(hoursInput.value);
+					if (!(hours > 0)) {
+						alert('请输入大于 0 的小时数');
+						return;
+					}
+					callSetTempAllow(mac, hours).then(function() {
+						location.reload();
+					}).catch(reportError);
+				});
+
+				return E('td', {}, [ hoursInput, button ]);
+			}
+
+			var countdown = E('span', {
+				'class': 'temp-countdown',
+				'data-end': String(Date.now() + Number(current.expires || 0) * 1000),
+				style: 'color:#4CAF50;font-weight:bold;margin-right:6px'
+			}, '剩余 ' + formatDuration(current.expires || 0));
+			countdownNodes.push(countdown);
+
+			hoursInput = E('input', {
+				type: 'number', min: '0.1', step: '0.5',
+				value: String(Math.max(0.5, Math.ceil((current.expires || 0) / 3600))),
+				title: '新的临时放行小时数', style: 'width:70px'
+			});
+			button = E('button', {
+				type: 'button',
+				'class': 'timecontrol-btn timecontrol-edit'
+			}, '修改');
+
+			button.addEventListener('click', function() {
+				var hours = parseFloat(hoursInput.value);
+				if (!(hours > 0)) {
+					alert('请输入大于 0 的小时数');
+					return;
+				}
+				callSetTempAllow(mac, hours).then(function() {
+					location.reload();
+				}).catch(reportError);
+			});
+
+			var clearButton = E('button', {
+				type: 'button',
+				'class': 'timecontrol-btn timecontrol-delete'
+			}, '取消');
+
+			clearButton.addEventListener('click', function() {
+				callClearTempAllow(mac).then(function() {
+					location.reload();
+				}).catch(reportError);
+			});
+
+			return E('td', {}, [ countdown, hoursInput, button, clearButton ]);
+		}
+
 		function buildEditRow(slot, device) {
 			var weekdaysInput = E('input', {
 				type: 'text',
@@ -306,6 +422,7 @@ return view.extend({
 				E('td', {}, weekdaysInput),
 				E('td', {}, [ startInput, ' - ', stopInput ]),
 				E('td', {}, enableSelect),
+				E('td', {}, '—'),
 				E('td', {}, [ saveButton, cancelButton ])
 			]);
 		}
@@ -377,6 +494,7 @@ return view.extend({
 				E('td', {}, weekdays),
 				E('td', {}, (slot.start_time || '') + ' - ' + (slot.stop_time || '')),
 				E('td', {}, ruleEnabled ? '启用' : '禁用'),
+				buildTempCell(device.mac),
 				E('td', {}, [ editButton, toggleButton, deleteButton ])
 			]));
 		});
@@ -395,6 +513,7 @@ return view.extend({
 					E('th', {}, '生效日期'),
 					E('th', {}, '禁止时间'),
 					E('th', {}, '状态'),
+					E('th', {}, '临时放行'),
 					E('th', {}, '操作')
 				])),
 				tbody
