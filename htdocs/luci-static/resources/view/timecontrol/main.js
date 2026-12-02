@@ -397,12 +397,22 @@ return view.extend({
 		}
 
 		function buildEditRow(slot, device) {
-			var weekdaysInput = E('input', {
-				type: 'text',
-				value: String(slot.weekdays || ''),
-				title: '例如: Mon Tue Wed Thu Fri',
-				style: 'width:150px'
+			var weekdayChecks = {};
+			var currentDays = String(slot.weekdays || '').split(/\s+/);
+			var weekdaysBox = E('div', {
+				'class': 'weekday-container',
+				style: 'gap:4px;margin:0;justify-content:flex-start'
 			});
+
+			WEEKDAYS.forEach(function(day) {
+				var checkbox = E('input', { type: 'checkbox' });
+				checkbox.checked = currentDays.indexOf(day[0]) !== -1;
+				weekdayChecks[day[0]] = checkbox;
+				weekdaysBox.appendChild(E('label', {
+					style: 'padding:4px 6px;min-width:auto;font-size:12px'
+				}, [ checkbox, E('span', {}, day[1]) ]));
+			});
+
 			var startInput = E('input', { type: 'time', value: slot.start_time || '' });
 			var stopInput = E('input', { type: 'time', value: slot.stop_time || '' });
 			var enableSelect = E('select', {}, [
@@ -421,7 +431,9 @@ return view.extend({
 			}, '取消');
 
 			saveButton.addEventListener('click', function() {
-				var days = weekdaysInput.value.trim();
+				var days = WEEKDAYS.filter(function(day) {
+					return weekdayChecks[day[0]].checked;
+				}).map(function(day) { return day[0]; }).join(' ');
 				if (!days || !startInput.value || !stopInput.value) {
 					alert('请填写星期、开始时间和结束时间');
 					return;
@@ -444,7 +456,7 @@ return view.extend({
 			return E('tr', {}, [
 				E('td', {}, String(device.name || '未知设备')),
 				E('td', {}, String(device.mac || '')),
-				E('td', {}, weekdaysInput),
+				E('td', {}, weekdaysBox),
 				E('td', {}, [ startInput, ' - ', stopInput ]),
 				E('td', {}, enableSelect),
 				E('td', {}, '—'),
