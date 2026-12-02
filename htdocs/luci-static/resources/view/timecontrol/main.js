@@ -148,6 +148,12 @@ return view.extend({
 			return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
 		}
 
+		function tempEndMs(item) {
+			if (item && item.ends_at)
+				return Number(item.ends_at) * 1000;
+			return Date.now() + Number((item && item.expires) || 0) * 1000;
+		}
+
 		var statusNodes = [];
 		var DAY_NAMES = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
 
@@ -415,7 +421,7 @@ return view.extend({
 				return E('td', {}, [ hoursInput, button ]);
 			}
 
-			var endMs = Date.now() + Number(current.expires || 0) * 1000;
+			var endMs = tempEndMs(current);
 			var countdown = E('span', {
 				'class': 'temp-countdown',
 				'data-end': String(endMs),
@@ -614,7 +620,7 @@ return view.extend({
 		if (tempList.length) {
 			var labels = tempList.map(function(item) {
 				var macKey = String(item.mac || '').toLowerCase();
-				var endMs = Date.now() + Number(item.expires || 0) * 1000;
+				var endMs = tempEndMs(item);
 				var discovered = deviceByMac[macKey];
 				var configured = uciDeviceByMac[macKey];
 				var label = item.name ||

@@ -145,6 +145,7 @@ clear_temp_allow() {
 get_temp_allow() {
 	local tmp="$(mktemp)"
 	local active names_tmp
+	local now="$(date +%s)"
 
 	ensure_temp_set
 
@@ -207,6 +208,7 @@ get_temp_allow() {
 		json_add_object
 		json_add_string mac "$mac"
 		json_add_int expires "$expires"
+		json_add_int ends_at "$((now + expires))"
 		json_add_string name "$(lookup_temp_name "$mac")"
 		json_close_object
 	done < "$tmp"
