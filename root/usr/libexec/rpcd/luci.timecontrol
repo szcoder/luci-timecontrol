@@ -122,10 +122,10 @@ get_temp_allow() {
 		if (match(s, /[0-9]+s/)) sec = substr(s, RSTART, RLENGTH - 1)
 		return d * 86400 + h * 3600 + m * 60 + sec
 	}
-	/elements = \{/ {
+	/elements = [{]/ {
 		line = $0
-		sub(/^.*elements = \{/, "", line)
-		sub(/\}.*$/, "", line)
+		sub(/^.*elements = [{]/, "", line)
+		sub(/[}].*$/, "", line)
 		n = split(line, items, ",")
 		for (i = 1; i <= n; i++) {
 			item = items[i]
