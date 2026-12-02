@@ -122,28 +122,41 @@ get_temp_allow() {
 		if (match(s, /[0-9]+s/)) sec = substr(s, RSTART, RLENGTH - 1)
 		return d * 86400 + h * 3600 + m * 60 + sec
 	}
-	/elements = [{]/ {
-		line = $0
-		sub(/^.*elements = [{]/, "", line)
-		sub(/[}].*$/, "", line)
-		n = split(line, items, ",")
+	function process(s,   n, i, item, mac, dur, p) {
+		n = split(s, items, ",")
 		for (i = 1; i <= n; i++) {
 			item = items[i]
 			gsub(/^[ \t]+|[ \t]+$/, "", item)
 			mac = ""
-			exp = ""
-			if (match(item, /[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]/))
+			dur = ""
+			if (match(item, /[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/))
 				mac = substr(item, RSTART, RLENGTH)
-			if (match(item, /expires [^ }]+/)) {
-				exp = substr(item, RSTART + 8, RLENGTH - 8)
-				exp = tosec(exp)
+			p = index(item, "expires ")
+			if (p > 0) dur = substr(item, p + 8)
+			else {
+				p = index(item, "timeout ")
+				if (p > 0) dur = substr(item, p + 8)
 			}
-			else if (match(item, /timeout [^ }]+/)) {
-				exp = substr(item, RSTART + 8, RLENGTH - 8)
-				exp = tosec(exp)
-			}
-			if (mac != "" && exp != "")
-				printf "%s|%s\n", mac, exp
+			gsub(/[ \t]/, "", dur)
+			if (mac != "" && dur != "")
+				printf "%s|%d\n", mac, tosec(dur)
+		}
+	}
+	{
+		if (!collecting) {
+			p = index($0, "elements = {")
+			if (p == 0) next
+			collecting = 1
+			buffer = substr($0, p + 12)
+		}
+		else {
+			buffer = buffer " " $0
+		}
+		q = index(buffer, "}")
+		if (q > 0) {
+			process(substr(buffer, 1, q - 1))
+			collecting = 0
+			buffer = ""
 		}
 	}' > "$tmp"
 
