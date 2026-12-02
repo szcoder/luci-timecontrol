@@ -530,7 +530,10 @@ return view.extend({
 				E('td', {}, String(device.mac || '')),
 				E('td', {}, weekdays),
 				E('td', {}, (slot.start_time || '') + ' - ' + (slot.stop_time || '')),
-				E('td', {}, ruleEnabled ? '启用' : '禁用'),
+				E('td', {
+					title: ruleEnabled ? '启用' : '禁用',
+					style: 'font-size:16px'
+				}, ruleEnabled ? '✅' : '❌'),
 				buildTempCell(device.mac),
 				E('td', {}, [ editButton, toggleButton, deleteButton ])
 			]));
