@@ -36,7 +36,7 @@ var callGetTempAllow = rpc.declare({
 var callSetTempAllow = rpc.declare({
 	object: 'luci.timecontrol',
 	method: 'set_temp_allow',
-	params: [ 'mac', 'hours' ],
+	params: [ 'mac', 'hours', 'name' ],
 	reject: true
 });
 
@@ -116,8 +116,13 @@ return view.extend({
 		var devicesByName = {};
 		var slots = uci.sections('timecontrol', 'timeslot');
 
+		var uciDeviceByMac = {};
+
 		uci.sections('timecontrol', 'device').forEach(function(section) {
 			devicesByName[section['.name']] = section;
+			var sectionMac = String(section.mac || '').toLowerCase();
+			if (sectionMac)
+				uciDeviceByMac[sectionMac] = section;
 		});
 
 		var tempList = Array.isArray(data[2]) ? data[2] : [];
@@ -317,6 +322,10 @@ return view.extend({
 		function buildTempCell(mac) {
 			var key = String(mac || '').toLowerCase();
 			var current = tempByMac[key];
+			var discovered = deviceByMac[key];
+			var configured = uciDeviceByMac[key];
+			var deviceName = (discovered && discovered.name) ||
+				(configured && configured.name) || mac;
 			var hoursInput;
 			var button;
 
@@ -336,7 +345,7 @@ return view.extend({
 						alert('请输入大于 0 的小时数');
 						return;
 					}
-					callSetTempAllow(mac, hours).then(function() {
+					callSetTempAllow(mac, hours, deviceName).then(function() {
 						location.reload();
 					}).catch(reportError);
 				});
@@ -523,9 +532,13 @@ return view.extend({
 
 		if (tempList.length) {
 			var labels = tempList.map(function(item) {
+				var macKey = String(item.mac || '').toLowerCase();
 				var endMs = Date.now() + Number(item.expires || 0) * 1000;
-				var device = deviceByMac[String(item.mac || '').toLowerCase()];
-				var label = (device && device.name) ? device.name : item.mac;
+				var discovered = deviceByMac[macKey];
+				var configured = uciDeviceByMac[macKey];
+				var label = item.name ||
+					(discovered && discovered.name) ||
+					(configured && configured.name) || item.mac;
 				return label + '（至 ' + formatClock(endMs) + '）';
 			});
 			tempBanner.textContent = '当前有 ' + tempList.length + ' 个临时放行生效：' + labels.join('、');

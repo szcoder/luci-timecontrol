@@ -5,6 +5,8 @@
 . /usr/share/libubox/jshn.sh
 
 TEMP_SET="inet fw4 timecontrol_temp_allow"
+# 仅存于 tmpfs，不写入磁盘；用于临时放行时记住设备名
+TEMP_NAMES="/tmp/timecontrol_temp_names"
 
 list_methods() {
 	echo '{ "get_devices": {}, "reload": {}, "get_temp_allow": {}, "set_temp_allow": {}, "clear_temp_allow": {} }'
@@ -58,12 +60,42 @@ ensure_temp_set() {
 	nft list set $TEMP_SET >/dev/null 2>&1 || /etc/init.d/timecontrol reload >/dev/null 2>&1
 }
 
+store_temp_name() {
+	local mac_lc name tmp
+	mac_lc="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+	name="$2"
+	[ -n "$name" ] || return
+	tmp="$(mktemp)"
+	if [ -f "$TEMP_NAMES" ]; then
+		awk -F'|' -v m="$mac_lc" '$1 != m' "$TEMP_NAMES" > "$tmp"
+	fi
+	printf '%s|%s\n' "$mac_lc" "$name" >> "$tmp"
+	mv "$tmp" "$TEMP_NAMES"
+}
+
+lookup_temp_name() {
+	local mac_lc
+	mac_lc="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+	[ -f "$TEMP_NAMES" ] || return
+	awk -F'|' -v m="$mac_lc" '$1 == m { print $2; exit }' "$TEMP_NAMES"
+}
+
+remove_temp_name() {
+	local mac_lc tmp
+	mac_lc="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+	[ -f "$TEMP_NAMES" ] || return
+	tmp="$(mktemp)"
+	awk -F'|' -v m="$mac_lc" '$1 != m' "$TEMP_NAMES" > "$tmp"
+	mv "$tmp" "$TEMP_NAMES"
+}
+
 set_temp_allow() {
-	local mac hours seconds
+	local mac hours seconds name
 
 	json_load "$(cat)"
 	json_get_var mac mac
 	json_get_var hours hours
+	json_get_var name name
 
 	json_init
 	case "$mac" in
@@ -88,6 +120,7 @@ set_temp_allow() {
 
 	nft delete element $TEMP_SET "{ $mac }" >/dev/null 2>&1
 	if nft add element $TEMP_SET "{ $mac timeout ${seconds}s }" >/dev/null 2>&1; then
+		store_temp_name "$mac" "$name"
 		json_add_boolean success 1
 	else
 		json_add_boolean success 0
@@ -104,12 +137,14 @@ clear_temp_allow() {
 
 	json_init
 	nft delete element $TEMP_SET "{ $mac }" >/dev/null 2>&1 || true
+	remove_temp_name "$mac"
 	json_add_boolean success 1
 	json_dump
 }
 
 get_temp_allow() {
 	local tmp="$(mktemp)"
+	local active names_tmp
 
 	ensure_temp_set
 
@@ -163,18 +198,30 @@ get_temp_allow() {
 	json_init
 	json_add_array temps
 
+	active="$(mktemp)"
+	names_tmp="$(mktemp)"
+
 	while IFS='|' read -r mac expires; do
 		[ -n "$mac" ] || continue
+		printf '%s\n' "$mac" >> "$active"
 		json_add_object
 		json_add_string mac "$mac"
 		json_add_int expires "$expires"
+		json_add_string name "$(lookup_temp_name "$mac")"
 		json_close_object
 	done < "$tmp"
+
+	if [ -f "$TEMP_NAMES" ]; then
+		awk -F'|' 'NR == FNR { keep[$1] = 1; next } ($1 in keep)' "$active" "$TEMP_NAMES" > "$names_tmp"
+		mv "$names_tmp" "$TEMP_NAMES"
+	else
+		rm -f "$names_tmp"
+	fi
 
 	json_close_array
 	json_dump
 
-	rm -f "$tmp"
+	rm -f "$tmp" "$active"
 }
 
 reload_service() {
