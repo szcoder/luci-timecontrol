@@ -21,9 +21,20 @@ DEPENDS="libc nftables kmod-nft-core luci-base rpcd"
 URL="https://github.com/openwrt/luci-app-timecontrol"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APK_BIN="${APK:-apk}"
 
-echo "Building $PKG_NAME $APK_VERSION ($ARCH) as APK..."
+# 优先使用环境变量 APK；否则自动探测常见位置的完整版 apk-tools 3.x
+APK_BIN="${APK:-}"
+if [ -z "$APK_BIN" ]; then
+	if [ -x /usr/local/bin/apk3 ]; then
+		APK_BIN="/usr/local/bin/apk3"
+	elif [ -x /usr/local/bin/apk ]; then
+		APK_BIN="/usr/local/bin/apk"
+	else
+		APK_BIN="apk"
+	fi
+fi
+
+echo "Building $PKG_NAME $APK_VERSION ($ARCH) as APK using $APK_BIN..."
 
 # ---- 环境检查 ---------------------------------------------------------------
 if ! command -v "$APK_BIN" >/dev/null 2>&1; then
@@ -155,7 +166,8 @@ if ! run_apk mkpkg \
 	--output "$SCRIPT_DIR/$OUTPUT_NAME"
 then
 	echo "错误：apk mkpkg 执行失败。" >&2
-	echo "如果提示 mkpkg 不是有效命令，说明当前 apk 不含 mkpkg（如 OpenWrt 25.12 路由器的 minimal 构建）。" >&2
+	echo "如果提示 'mkpkg is not a valid command' 或 'unrecognized option info'，说明当前 apk 是 minimal 构建，未编译 mkpkg applet。" >&2
+	echo "OpenWrt 25.12 路由器自带的 apk 就是这种构建，不能用来打包。" >&2
 	echo "请在完整版 apk-tools 3.x 的 Linux 主机上运行，或用 APK=/path/to/full-apk 指定。" >&2
 	exit 1
 fi
