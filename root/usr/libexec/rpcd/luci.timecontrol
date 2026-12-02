@@ -152,6 +152,8 @@ get_temp_allow() {
 	nft list set $TEMP_SET 2>/dev/null | awk '
 	function tosec(s,   d, h, m, sec) {
 		d = h = m = sec = 0
+		# nft 会输出 53s850ms 这类毫秒后缀，先去掉，避免把 850ms 当成 850 分钟
+		gsub(/[0-9]+ms/, "", s)
 		if (match(s, /[0-9]+d/)) d = substr(s, RSTART, RLENGTH - 1)
 		if (match(s, /[0-9]+h/)) h = substr(s, RSTART, RLENGTH - 1)
 		if (match(s, /[0-9]+m/)) m = substr(s, RSTART, RLENGTH - 1)
