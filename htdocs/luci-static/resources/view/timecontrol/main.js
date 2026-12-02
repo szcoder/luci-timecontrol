@@ -331,7 +331,7 @@ return view.extend({
 
 			if (!current) {
 				hoursInput = E('input', {
-					type: 'number', min: '0.1', step: '0.5', value: '2',
+					type: 'number', min: '0.1', step: '0.5', value: '1',
 					title: '临时放行小时数', style: 'width:70px'
 				});
 				button = E('button', {
