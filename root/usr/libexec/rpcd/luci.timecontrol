@@ -138,6 +138,10 @@ get_temp_allow() {
 				exp = substr(item, RSTART + 8, RLENGTH - 8)
 				exp = tosec(exp)
 			}
+			else if (match(item, /timeout [^ }]+/)) {
+				exp = substr(item, RSTART + 8, RLENGTH - 8)
+				exp = tosec(exp)
+			}
 			if (mac != "" && exp != "")
 				printf "%s|%s\n", mac, exp
 		}

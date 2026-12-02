@@ -120,9 +120,14 @@ return view.extend({
 			devicesByName[section['.name']] = section;
 		});
 
+		var tempList = Array.isArray(data[2]) ? data[2] : [];
 		var tempByMac = {};
+		var deviceByMac = {};
 		var countdownNodes = [];
-		(Array.isArray(data[2]) ? data[2] : []).forEach(function(item) {
+		devices.forEach(function(device) {
+			deviceByMac[String(device.mac || '').toLowerCase()] = device;
+		});
+		tempList.forEach(function(item) {
 			tempByMac[String(item.mac || '').toLowerCase()] = item;
 		});
 
@@ -133,11 +138,21 @@ return view.extend({
 			return hours > 0 ? hours + '小时' + minutes + '分' : minutes + '分';
 		}
 
+		function formatClock(endMs) {
+			var d = new Date(endMs);
+			return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+		}
+
+		function countdownText(endMs) {
+			return '临时放行中 · 剩余 ' + formatDuration((endMs - Date.now()) / 1000) +
+				'（至 ' + formatClock(endMs) + '）';
+		}
+
 		function updateCountdowns() {
 			for (var i = 0; i < countdownNodes.length; i++) {
 				var node = countdownNodes[i];
 				var end = parseInt(node.getAttribute('data-end'), 10);
-				node.textContent = '剩余 ' + formatDuration((end - Date.now()) / 1000);
+				node.textContent = countdownText(end);
 			}
 		}
 		setInterval(updateCountdowns, 30000);
@@ -329,11 +344,12 @@ return view.extend({
 				return E('td', {}, [ hoursInput, button ]);
 			}
 
+			var endMs = Date.now() + Number(current.expires || 0) * 1000;
 			var countdown = E('span', {
 				'class': 'temp-countdown',
-				'data-end': String(Date.now() + Number(current.expires || 0) * 1000),
-				style: 'color:#4CAF50;font-weight:bold;margin-right:6px'
-			}, '剩余 ' + formatDuration(current.expires || 0));
+				'data-end': String(endMs),
+				style: 'display:inline-block;background:#d4edda;color:#155724;padding:3px 8px;border-radius:4px;font-weight:bold;margin-right:6px'
+			}, countdownText(endMs));
 			countdownNodes.push(countdown);
 
 			hoursInput = E('input', {
@@ -499,12 +515,29 @@ return view.extend({
 			]));
 		});
 
+		var tempBanner = E('div', {
+			style: tempList.length
+				? 'background:#d4edda;border:1px solid #c3e6cb;color:#155724;padding:10px 12px;border-radius:4px;margin:10px 0;font-size:13px;font-weight:bold'
+				: 'display:none'
+		});
+
+		if (tempList.length) {
+			var labels = tempList.map(function(item) {
+				var endMs = Date.now() + Number(item.expires || 0) * 1000;
+				var device = deviceByMac[String(item.mac || '').toLowerCase()];
+				var label = (device && device.name) ? device.name : item.mac;
+				return label + '（至 ' + formatClock(endMs) + '）';
+			});
+			tempBanner.textContent = '当前有 ' + tempList.length + ' 个临时放行生效：' + labels.join('、');
+		}
+
 		return E('div', {}, [
 			style,
 			E('h3', {}, '禁止上网列表（黑名单）'),
 			E('div', {
 				style: 'background:#fff3cd;border:1px solid #ffeeba;color:#856404;padding:10px 12px;border-radius:4px;margin:10px 0;font-size:13px'
 			}, '当前为黑名单模式：下表中列出的设备与时间段将禁止上网，未列出的时间正常放行。'),
+			tempBanner,
 			form,
 			E('table', { 'class': 'timecontrol-table', id: 'rules-table' }, [
 				E('thead', {}, E('tr', {}, [
@@ -513,7 +546,7 @@ return view.extend({
 					E('th', {}, '生效日期'),
 					E('th', {}, '禁止时间'),
 					E('th', {}, '状态'),
-					E('th', {}, '临时放行'),
+					E('th', {}, '临时放行(小时)'),
 					E('th', {}, '操作')
 				])),
 				tbody
